@@ -1,15 +1,39 @@
-GitHubの kasukunkeshi-blip/brawl リポジトリ作成画面ですね！ここまで来たら、ブラウザ上からそのままファイルを追加していくのが一番かんたんです。   ブラウザ上からファイルを追加する手順画面にある 「新しいファイルを作成する」 のリンクをクリックすると、エディタ画面が開いてファイルを作れます。次の3つを順番に作成していきましょう。   brawl_watch.py を作成するファイル名に brawl_watch.py と入力し、これまで使っているスクリプトの中身を貼り付けてコミットします。※GitHub Actionsで定期実行する場合は、while True: と time.sleep(60) でずっと回り続けないよう、1回だけ全タグをチェックして終了する形にしておくと安全です。また、直近の試合時刻を覚えておく仕組み（前回通知した battleTime の保存）がないと、毎回同じ最新試合を通知してしまうので、そこもあわせて整えるのがおすすめです。requirements.txt を作成するファイル名に requirements.txt と入力し、中身に requests とだけ書いてコミットします。.github/workflows/watch.yml を作成するファイル名欄に .github/workflows/watch.yml と入力すると、自動でフォルダ階層が作られます。以下の内容を貼り付けてコミットします。YAMLname: Brawl Watch
+name: Brawl Watch
+
 on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   run-watch:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - run: python brawl_watch.py
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Brawl Watch
+        run: python brawl_watch.py
+
+      - name: Commit updated state.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f state.json ]; then
+            git add state.json
+            if ! git diff --staged --quiet; then
+              git commit -m "Update battle state"
+              git push
+            fi
+          fi
