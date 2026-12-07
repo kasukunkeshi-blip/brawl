@@ -1,10 +1,11 @@
-@'
-import requests
-import time
+import json
+import os
 import urllib.parse
+import requests
 
 API_TOKEN = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiIsImtpZCI6IjI4YTMxOGY3LTAwMDAtYTFlYi03ZmExLTJjNzQzM2M2Y2NhNSJ9.eyJpc3MiOiJzdXBlcmNlbGwiLCJhdWQiOiJzdXBlcmNlbGw6Z2FtZWFwaSIsImp0aSI6IjA2NjU5YzU0LWNhMzktNDBiZS04MTY4LTYwM2E2MTAyYzM1YiIsImlhdCI6MTc5NjYxMTM5Niwic3ViIjoiZGV2ZWxvcGVyL2U4ZDk4MjkzLTBiODgtNDkyMC05NGY2LWU2OWIyN2YzYWExMiIsInNjb3BlcyI6WyJicmF3bHN0YXJzIl0sImxpbWl0cyI6W3sidGllciI6ImRldmVsb3Blci9zaWx2ZXIiLCJ0eXBlIjoidGhyb3R0bGluZyJ9LHsiY2lkcnMiOlsiMTE5LjE3NC4yMjcuNjEiXSwidHlwZSI6ImNsaWVudCJ9XX0.JurWXG7smxNzJ4tSJZtYvIvBFYk9rJ8ZJjCw0mAs4K_Y3IHeqaBqRpO_EYf5vvhKDDejlCGO5RYgLIqBGYKvEg"
 WEBHOOK_URL = "https://discord.com/api/webhooks/1579327667541639278/7ABUGVedGuAMRFor8uxYgBYEtFw9vwY7LigGl9G0a2Vn34HUtKEagNhIxH7IAE_YY9rD"
+STATE_FILE = "state.json"
 
 PLAYER_TAGS = [
     "#2VLJLQ9J2L",
@@ -75,15 +76,34 @@ RESULT_NAMES = {
 }
 
 headers = {"Authorization": f"Bearer {API_TOKEN}"}
-last_battle_times = {tag: None for tag in PLAYER_TAGS}
 
-def normalize_tag(t):
+
+def normalize_tag(t: str) -> str:
     return t.lstrip("#").upper()
 
-def send_discord(message):
-    requests.post(WEBHOOK_URL, json={"content": message})
 
-def get_player_name(encoded_tag, fallback):
+def load_state() -> dict:
+    if os.path.exists(STATE_FILE):
+        try:
+            with open(STATE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {}
+
+
+def save_state(state: dict) -> None:
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+
+
+def send_discord(message: str) -> None:
+    requests.post(WEBHOOK_URL, json={"content": message}, timeout=10)
+
+
+def get_player_name(encoded_tag: str, fallback: str) -> str:
     try:
         r = requests.get(f"https://api.brawlstars.com/v1/players/{encoded_tag}", headers=headers, timeout=10)
         if r.status_code == 200:
@@ -94,12 +114,14 @@ def get_player_name(encoded_tag, fallback):
         pass
     return fallback
 
+
 def resolve_brawler_name(raw_name):
     if not raw_name:
         return "不明"
     return BRAWLER_NAMES.get(raw_name.strip().upper(), raw_name)
 
-def find_player_info(battle_item, target_tag):
+
+def find_player_info(battle_item: dict, target_tag: str):
     clean_target = normalize_tag(target_tag)
     log_name = target_tag
     brawler_name = "不明"
@@ -134,7 +156,8 @@ def find_player_info(battle_item, target_tag):
 
     return log_name, brawler_name, found_rank
 
-def format_result(battle, found_rank):
+
+def format_result(battle: dict, found_rank):
     raw_result = battle.get("result")
     if raw_result:
         return RESULT_NAMES.get(raw_result.lower(), raw_result)
@@ -143,18 +166,20 @@ def format_result(battle, found_rank):
         return f"🏅 {rank}位"
     return "結果不明"
 
-def format_mode_with_ranked(battle):
+
+def format_mode_with_ranked(battle: dict) -> str:
     raw_mode = battle.get("mode", "不明なモード")
     mode = MODE_NAMES.get(raw_mode, raw_mode)
-    # 実際のガチバトル（ランク戦）では type が "soloRanked" になる（通常戦は "ranked"）
     battle_type = (battle.get("type") or "").lower()
     if battle_type == "soloranked":
         return f"{mode}（ガチバトル）"
     return mode
 
-print("複数プレイヤーの監視を開始しました:", ", ".join(PLAYER_TAGS))
 
-while True:
+def main():
+    state = load_state()
+    updated = False
+
     for tag in PLAYER_TAGS:
         try:
             encoded_tag = urllib.parse.quote(tag)
@@ -163,34 +188,42 @@ while True:
 
             if response.status_code == 200:
                 items = response.json().get("items", [])
-                if items:
-                    latest_item = items[0]
-                    latest_time = latest_item["battleTime"]
+                if not items:
+                    continue
 
-                    if last_battle_times[tag] is None:
-                        last_battle_times[tag] = latest_time
-                        disp = get_player_name(encoded_tag, tag)
-                        print(f"[{disp} ({tag})] 初回データ取得完了。待機中...")
+                latest_item = items[0]
+                latest_time = latest_item["battleTime"]
+                prev_time = state.get(tag)
 
-                    elif latest_time != last_battle_times[tag]:
-                        last_battle_times[tag] = latest_time
-                        battle = latest_item.get("battle", {})
-                        mode_label = format_mode_with_ranked(battle)
+                if prev_time is None:
+                    state[tag] = latest_time
+                    updated = True
+                    disp = get_player_name(encoded_tag, tag)
+                    print(f"[{disp} ({tag})] 初回データ記録完了: {latest_time}")
 
-                        log_name, brawler_name, found_rank = find_player_info(latest_item, tag)
-                        result_text = format_result(battle, found_rank)
-                        player_name = get_player_name(encoded_tag, log_name)
+                elif latest_time != prev_time:
+                    state[tag] = latest_time
+                    updated = True
+                    battle = latest_item.get("battle", {})
+                    mode_label = format_mode_with_ranked(battle)
+                    log_name, brawler_name, found_rank = find_player_info(latest_item, tag)
+                    result_text = format_result(battle, found_rank)
+                    player_name = get_player_name(encoded_tag, log_name)
 
-                        send_discord(
-                            f"🚨 **{player_name}**（`{tag}`）の試合終了！\n"
-                            f"結果: **{result_text}** ／ モード: **{mode_label}** ／ キャラ: **{brawler_name}**"
-                        )
-                        print(f"[{player_name}] 通知送信: {result_text} / {mode_label} / {brawler_name} ({latest_time})")
+                    send_discord(
+                        f"🚨 **{player_name}**（`{tag}`）の試合終了！\n"
+                        f"結果: **{result_text}** ／ モード: **{mode_label}** ／ キャラ: **{brawler_name}**"
+                    )
+                    print(f"[{player_name}] 通知送信: {result_text} / {mode_label} / {brawler_name} ({latest_time})")
             else:
                 print(f"[{tag}] エラー発生: ステータスコード {response.status_code}")
 
         except Exception as e:
             print(f"[{tag}] 通信エラー: {e}")
 
-    time.sleep(60)
-'@ | Set-Content -Path "C:\Users\yuuto\OneDrive\ドキュメント\brawl_watch.py" -Encoding utf8
+    if updated:
+        save_state(state)
+
+
+if __name__ == "__main__":
+    main()
