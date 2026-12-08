@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import urllib.parse
@@ -75,11 +76,24 @@ RESULT_NAMES = {
     "draw": "🤝 引き分け",
 }
 
+JST = timezone(timedelta(hours=9))
 headers = {"Authorization": f"Bearer {API_TOKEN}"}
 
 
 def normalize_tag(t: str) -> str:
     return t.lstrip("#").upper()
+
+
+def format_jst_time(battle_time: str) -> str:
+    if not battle_time:
+        return "時刻不明"
+    try:
+        clean_str = battle_time.split(".")[0].rstrip("Z")
+        dt_utc = datetime.strptime(clean_str, "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+        dt_jst = dt_utc.astimezone(JST)
+        return dt_jst.strftime("%m/%d %H:%M")
+    except Exception:
+        return battle_time
 
 
 def load_state() -> dict:
@@ -180,6 +194,7 @@ def format_mode_with_ranked(battle: dict) -> str:
 def main():
     state = load_state()
     updated = False
+    pending_notifications = []
 
     for tag in PLAYER_TAGS:
         try:
@@ -213,7 +228,7 @@ def main():
                         new_items = [items[0]]
 
                     player_name = None
-                    for item in reversed(new_items):
+                    for item in new_items:
                         bt = item.get("battleTime", latest_time)
                         battle = item.get("battle", {})
                         mode_label = format_mode_with_ranked(battle)
@@ -222,11 +237,15 @@ def main():
                         if player_name is None:
                             player_name = get_player_name(encoded_tag, log_name)
 
-                        send_discord(
-                            f"🚨 **{player_name}**（`{tag}`）の試合終了！\n"
-                            f"結果: **{result_text}** ／ モード: **{mode_label}** ／ キャラ: **{brawler_name}**"
-                        )
-                        print(f"[{player_name}] 通知送信: {result_text} / {mode_label} / {brawler_name} ({bt})")
+                        pending_notifications.append({
+                            "battle_time": bt,
+                            "jst_time": format_jst_time(bt),
+                            "player_name": player_name,
+                            "tag": tag,
+                            "result_text": result_text,
+                            "mode_label": mode_label,
+                            "brawler_name": brawler_name,
+                        })
 
                     state[tag] = latest_time
                     updated = True
@@ -235,6 +254,18 @@ def main():
 
         except Exception as e:
             print(f"[{tag}] 通信エラー: {e}")
+
+    pending_notifications.sort(key=lambda x: x["battle_time"])
+
+    for n in pending_notifications:
+        send_discord(
+            f"🚨 **{n['player_name']}**（`{n['tag']}`）の試合終了！\n"
+            f"結果: **{n['result_text']}** ／ モード: **{n['mode_label']}** ／ キャラ: **{n['brawler_name']}** ／ 時刻: **{n['jst_time']}**"
+        )
+        print(
+            f"[{n['player_name']}] 通知送信: {n['result_text']} / {n['mode_label']} / "
+            f"{n['brawler_name']} / {n['jst_time']} ({n['battle_time']})"
+        )
 
     if updated:
         save_state(state)
