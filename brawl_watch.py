@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import time
 import urllib.parse
 import requests
 
@@ -114,7 +115,19 @@ def save_state(state: dict) -> None:
 
 
 def send_discord(message: str) -> None:
-    resp = requests.post(WEBHOOK_URL, json={"content": message}, timeout=10)
+    for attempt in range(4):
+        resp = requests.post(WEBHOOK_URL, json={"content": message}, timeout=10)
+        if resp.status_code == 429:
+            retry_after = 2.0
+            try:
+                retry_after = float(resp.json().get("retry_after", 2.0))
+            except Exception:
+                pass
+            time.sleep(min(max(retry_after, 1.0), 10.0))
+            continue
+        resp.raise_for_status()
+        time.sleep(1.5)
+        return
     resp.raise_for_status()
 
 
@@ -213,42 +226,36 @@ def main():
                 if prev_time is None:
                     state[tag] = latest_time
                     updated = True
+                    save_state(state)
                     disp = get_player_name(encoded_tag, tag)
                     print(f"[{disp} ({tag})] 初回データ記録完了: {latest_time}")
 
-                elif latest_time != prev_time:
+                elif latest_time > prev_time:
                     new_items = []
                     for item in items:
                         bt = item.get("battleTime")
-                        if not bt or bt == prev_time:
+                        if not bt or bt <= prev_time:
                             break
                         new_items.append(item)
 
-                    if not new_items:
-                        new_items = [items[0]]
+                    if new_items:
+                        player_name = get_player_name(encoded_tag, find_player_info(new_items[0], tag)[0])
+                        for item in new_items:
+                            bt = item.get("battleTime", latest_time)
+                            battle = item.get("battle", {})
+                            mode_label = format_mode_with_ranked(battle)
+                            _, brawler_name, found_rank = find_player_info(item, tag)
+                            result_text = format_result(battle, found_rank)
 
-                    player_name = None
-                    for item in new_items:
-                        bt = item.get("battleTime", latest_time)
-                        battle = item.get("battle", {})
-                        mode_label = format_mode_with_ranked(battle)
-                        log_name, brawler_name, found_rank = find_player_info(item, tag)
-                        result_text = format_result(battle, found_rank)
-                        if player_name is None:
-                            player_name = get_player_name(encoded_tag, log_name)
-
-                        pending_notifications.append({
-                            "battle_time": bt,
-                            "jst_time": format_jst_time(bt),
-                            "player_name": player_name,
-                            "tag": tag,
-                            "result_text": result_text,
-                            "mode_label": mode_label,
-                            "brawler_name": brawler_name,
-                        })
-
-                    state[tag] = latest_time
-                    updated = True
+                            pending_notifications.append({
+                                "battle_time": bt,
+                                "jst_time": format_jst_time(bt),
+                                "player_name": player_name,
+                                "tag": tag,
+                                "result_text": result_text,
+                                "mode_label": mode_label,
+                                "brawler_name": brawler_name,
+                            })
             else:
                 print(f"[{tag}] エラー発生: ステータスコード {response.status_code}")
 
@@ -266,6 +273,11 @@ def main():
             f"[{n['player_name']}] 通知送信: {n['result_text']} / {n['mode_label']} / "
             f"{n['brawler_name']} / {n['jst_time']} ({n['battle_time']})"
         )
+        tag = n["tag"]
+        if n["battle_time"] > state.get(tag, ""):
+            state[tag] = n["battle_time"]
+            updated = True
+            save_state(state)
 
     if updated:
         save_state(state)
