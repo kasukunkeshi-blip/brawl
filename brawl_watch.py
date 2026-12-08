@@ -3,7 +3,7 @@ import os
 import urllib.parse
 import requests
 
-API_TOKEN = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiIsImtpZCI6IjI4YTMxOGY3LTAwMDAtYTFlYi03ZmExLTJjNzQzM2M2Y2NhNSJ9.eyJpc3MiOiJzdXBlcmNlbGwiLCJhdWQiOiJzdXBlcmNlbGw6Z2FtZWFwaSIsImp0aSI6IjA2NjU5YzU0LWNhMzktNDBiZS04MTY4LTYwM2E2MTAyYzM1YiIsImlhdCI6MTc5NjYxMTM5Niwic3ViIjoiZGV2ZWxvcGVyL2U4ZDk4MjkzLTBiODgtNDkyMC05NGY2LWU2OWIyN2YzYWExMiIsInNjb3BlcyI6WyJicmF3bHN0YXJzIl0sImxpbWl0cyI6W3sidGllciI6ImRldmVsb3Blci9zaWx2ZXIiLCJ0eXBlIjoidGhyb3R0bGluZyJ9LHsiY2lkcnMiOlsiMTE5LjE3NC4yMjcuNjEiXSwidHlwZSI6ImNsaWVudCJ9XX0.JurWXG7smxNzJ4tSJZtYvIvBFYk9rJ8ZJjCw0mAs4K_Y3IHeqaBqRpO_EYf5vvhKDDejlCGO5RYgLIqBGYKvEg"
+API_TOKEN = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiIsImtpZCI6IjI4YTMxOGY3LTAwMDAtYTFlYi03ZmExLTJjNzQzM2M2Y2NhNSJ9.eyJpc3MiOiJzdXBlcmNlbGwiLCJhdWQiOiJzdXBlcmNlbGw6Z2FtZWFwaSIsImp0aSI6IjY3ODViYjg2LTAyYWYtNDY3ZC04MjZmLWRlMGJmYTQ2ZTBmYiIsImlhdCI6MTc5NjcwNDAzNiwic3ViIjoiZGV2ZWxvcGVyL2U4ZDk4MjkzLTBiODgtNDkyMC05NGY2LWU2OWIyN2YzYWExMiIsInNjb3BlcyI6WyJicmF3bHN0YXJzIl0sImxpbWl0cyI6W3sidGllciI6ImRldmVsb3Blci9zaWx2ZXIiLCJ0eXBlIjoidGhyb3R0bGluZyJ9LHsiY2lkcnMiOlsiMTE5LjE3NC4yMjcuNjEiLCI0NS43OS4yMTguNzkiXSwidHlwZSI6ImNsaWVudCJ9XX0.aXrEeD2MvUdIEmLw4KalqjAFNDYoP3tHmVFimTA3ZifBo3cs_LLNoIkkGt9REEPkR2aL9eGDUyNzzZHqTlDNLg"
 WEBHOOK_URL = "https://discord.com/api/webhooks/1579327667541639278/7ABUGVedGuAMRFor8uxYgBYEtFw9vwY7LigGl9G0a2Vn34HUtKEagNhIxH7IAE_YY9rD"
 STATE_FILE = "state.json"
 
@@ -105,7 +105,7 @@ def send_discord(message: str) -> None:
 
 def get_player_name(encoded_tag: str, fallback: str) -> str:
     try:
-        r = requests.get(f"https://api.brawlstars.com/v1/players/{encoded_tag}", headers=headers, timeout=10)
+        r = requests.get(f"https://bsproxy.royaleapi.dev/v1/players/{encoded_tag}", headers=headers, timeout=10)
         if r.status_code == 200:
             name = r.json().get("name")
             if name:
@@ -183,7 +183,7 @@ def main():
     for tag in PLAYER_TAGS:
         try:
             encoded_tag = urllib.parse.quote(tag)
-            url = f"https://api.brawlstars.com/v1/players/{encoded_tag}/battlelog"
+            url = f"https://bsproxy.royaleapi.dev/v1/players/{encoded_tag}/battlelog"
             response = requests.get(url, headers=headers, timeout=10)
 
             if response.status_code == 200:
