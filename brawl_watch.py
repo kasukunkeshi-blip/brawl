@@ -100,7 +100,8 @@ def save_state(state: dict) -> None:
 
 
 def send_discord(message: str) -> None:
-    requests.post(WEBHOOK_URL, json={"content": message}, timeout=10)
+    resp = requests.post(WEBHOOK_URL, json={"content": message}, timeout=10)
+    resp.raise_for_status()
 
 
 def get_player_name(encoded_tag: str, fallback: str) -> str:
