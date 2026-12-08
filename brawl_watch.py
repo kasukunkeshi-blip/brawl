@@ -82,12 +82,6 @@ MODE_NAMES = {
     "bigGame": "ビッグゲーム",
 }
 
-RESULT_NAMES = {
-    "victory": "🏆 勝利",
-    "defeat": "💀 敗北",
-    "draw": "🤝 引き分け",
-}
-
 JST = timezone(timedelta(hours=9))
 headers = {"Authorization": f"Bearer {API_TOKEN}"}
 
@@ -199,7 +193,12 @@ def find_player_info(battle_item: dict, target_tag: str):
 def format_result(battle: dict, found_rank):
     raw_result = battle.get("result")
     if raw_result:
-        return RESULT_NAMES.get(raw_result.lower(), raw_result)
+        result_map = {
+            "victory": "🏆 勝利",
+            "defeat": "💀 敗北",
+            "draw": "🤝 引き分け",
+        }
+        return result_map.get(raw_result.lower(), raw_result)
     rank = battle.get("rank") if battle.get("rank") is not None else found_rank
     if rank is not None:
         return f"🏅 {rank}位"
@@ -213,6 +212,12 @@ def format_mode_with_ranked(battle: dict) -> str:
     if battle_type == "soloranked":
         return f"{mode}（ガチバトル）"
     return mode
+
+
+def get_map_name(battle_item: dict) -> str:
+    event = battle_item.get("event") or {}
+    map_name = event.get("map")
+    return map_name if map_name else "不明"
 
 
 def main():
@@ -255,6 +260,7 @@ def main():
                             bt = item.get("battleTime", latest_time)
                             battle = item.get("battle", {})
                             mode_label = format_mode_with_ranked(battle)
+                            map_name = get_map_name(item)
                             _, brawler_name, found_rank = find_player_info(item, tag)
                             result_text = format_result(battle, found_rank)
 
@@ -265,6 +271,7 @@ def main():
                                 "tag": tag,
                                 "result_text": result_text,
                                 "mode_label": mode_label,
+                                "map_name": map_name,
                                 "brawler_name": brawler_name,
                             })
             else:
@@ -278,10 +285,10 @@ def main():
     for n in pending_notifications:
         send_discord(
             f"🚨 **{n['player_name']}**（`{n['tag']}`）の試合終了！\n"
-            f"結果: **{n['result_text']}** ／ モード: **{n['mode_label']}** ／ キャラ: **{n['brawler_name']}** ／ 時刻: **{n['jst_time']}**"
+            f"結果: **{n['result_text']}** ／ モード: **{n['mode_label']}** ／ マップ: **{n['map_name']}** ／ キャラ: **{n['brawler_name']}** ／ 時刻: **{n['jst_time']}**"
         )
         print(
-            f"[{n['player_name']}] 通知送信: {n['result_text']} / {n['mode_label']} / "
+            f"[{n['player_name']}] 通知送信: {n['result_text']} / {n['mode_label']} / {n['map_name']} / "
             f"{n['brawler_name']} / {n['jst_time']} ({n['battle_time']})"
         )
         tag = n["tag"]
