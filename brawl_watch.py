@@ -192,8 +192,7 @@ def main():
                 if not items:
                     continue
 
-                latest_item = items[0]
-                latest_time = latest_item["battleTime"]
+                latest_time = items[0]["battleTime"]
                 prev_time = state.get(tag)
 
                 if prev_time is None:
@@ -203,19 +202,34 @@ def main():
                     print(f"[{disp} ({tag})] 初回データ記録完了: {latest_time}")
 
                 elif latest_time != prev_time:
+                    new_items = []
+                    for item in items:
+                        bt = item.get("battleTime")
+                        if not bt or bt == prev_time:
+                            break
+                        new_items.append(item)
+
+                    if not new_items:
+                        new_items = [items[0]]
+
+                    player_name = None
+                    for item in reversed(new_items):
+                        bt = item.get("battleTime", latest_time)
+                        battle = item.get("battle", {})
+                        mode_label = format_mode_with_ranked(battle)
+                        log_name, brawler_name, found_rank = find_player_info(item, tag)
+                        result_text = format_result(battle, found_rank)
+                        if player_name is None:
+                            player_name = get_player_name(encoded_tag, log_name)
+
+                        send_discord(
+                            f"🚨 **{player_name}**（`{tag}`）の試合終了！\n"
+                            f"結果: **{result_text}** ／ モード: **{mode_label}** ／ キャラ: **{brawler_name}**"
+                        )
+                        print(f"[{player_name}] 通知送信: {result_text} / {mode_label} / {brawler_name} ({bt})")
+
                     state[tag] = latest_time
                     updated = True
-                    battle = latest_item.get("battle", {})
-                    mode_label = format_mode_with_ranked(battle)
-                    log_name, brawler_name, found_rank = find_player_info(latest_item, tag)
-                    result_text = format_result(battle, found_rank)
-                    player_name = get_player_name(encoded_tag, log_name)
-
-                    send_discord(
-                        f"🚨 **{player_name}**（`{tag}`）の試合終了！\n"
-                        f"結果: **{result_text}** ／ モード: **{mode_label}** ／ キャラ: **{brawler_name}**"
-                    )
-                    print(f"[{player_name}] 通知送信: {result_text} / {mode_label} / {brawler_name} ({latest_time})")
             else:
                 print(f"[{tag}] エラー発生: ステータスコード {response.status_code}")
 
