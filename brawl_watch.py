@@ -45,6 +45,7 @@ BRAWLER_NAMES = {
     "KAZE": "カゼ", "ALLI": "アリ", "TRUNK": "トランク", "MINA": "ミナ",
     "ZIGGY": "ジギー", "GIGI": "ジジ",
     "PIERCE": "ピアス", "GLOWY": "グローウィー", "NAJIA": "ナジア",
+    "VINCE": "ヴィンス", "NORI": "ノリ",
     "STARR NOVA": "スターノヴァ", "THUNDER FROGS": "サンダーフロッグ",
     "SPIKE": "スパイク", "CROW": "クロウ", "LEON": "レオン", "SANDY": "サンディ",
     "AMBER": "アンバー", "MEG": "メグ", "SURGE": "サージ", "CHESTER": "チェスター",
@@ -214,12 +215,6 @@ def format_mode_with_ranked(battle: dict) -> str:
     return mode
 
 
-def get_map_name(battle_item: dict) -> str:
-    event = battle_item.get("event") or {}
-    map_name = event.get("map")
-    return map_name if map_name else "不明"
-
-
 def main():
     state = load_state()
     updated = False
@@ -260,7 +255,6 @@ def main():
                             bt = item.get("battleTime", latest_time)
                             battle = item.get("battle", {})
                             mode_label = format_mode_with_ranked(battle)
-                            map_name = get_map_name(item)
                             _, brawler_name, found_rank = find_player_info(item, tag)
                             result_text = format_result(battle, found_rank)
 
@@ -271,7 +265,6 @@ def main():
                                 "tag": tag,
                                 "result_text": result_text,
                                 "mode_label": mode_label,
-                                "map_name": map_name,
                                 "brawler_name": brawler_name,
                             })
             else:
@@ -285,10 +278,10 @@ def main():
     for n in pending_notifications:
         send_discord(
             f"🚨 **{n['player_name']}**（`{n['tag']}`）の試合終了！\n"
-            f"結果: **{n['result_text']}** ／ モード: **{n['mode_label']}** ／ マップ: **{n['map_name']}** ／ キャラ: **{n['brawler_name']}** ／ 時刻: **{n['jst_time']}**"
+            f"結果: **{n['result_text']}** ／ モード: **{n['mode_label']}** ／ キャラ: **{n['brawler_name']}** ／ 時刻: **{n['jst_time']}**"
         )
         print(
-            f"[{n['player_name']}] 通知送信: {n['result_text']} / {n['mode_label']} / {n['map_name']} / "
+            f"[{n['player_name']}] 通知送信: {n['result_text']} / {n['mode_label']} / "
             f"{n['brawler_name']} / {n['jst_time']} ({n['battle_time']})"
         )
         tag = n["tag"]
