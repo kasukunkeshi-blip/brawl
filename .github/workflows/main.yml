@@ -1,12 +1,14 @@
 name: Brawl Watch
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: brawl-watch-group
+  cancel-in-progress: false
 
 jobs:
   run-watch:
@@ -35,6 +37,7 @@ jobs:
             git add state.json
             if ! git diff --staged --quiet; then
               git commit -m "Update battle state"
+              git pull --rebase origin main || true
               git push
             fi
-          fi
+          fi\
